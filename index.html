@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Star Contactos QR + Llamadas Web</title>
+  <!-- Librerías vía CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a27;
+      --card-2: #1a2436;
+      --text: #f3f6fc;
+      --muted: #9aa7bd;
+      --accent: #f59e0b;
+      --accent-2: #3b82f6;
+      --ok: #10b981;
+      --danger: #ef4444;
+      --border: #263248;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 90px;
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 23, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #d97706);
+      display: grid; place-items: center; font-weight: 800; color: #0b0f17; font-size: 18px;
+    }
+    .brand h1 { font-size: 1.05rem; letter-spacing: 0.2px; }
+    .brand small { color: var(--muted); font-size: 0.72rem; display: block; }
+    .status-pill {
+      font-size: 0.72rem; padding: 5px 10px; border-radius: 999px;
+      background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+    .dot.online { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+    main { max-width: 720px; margin: 0 auto; padding: 14px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 { font-size: 0.98rem; margin-bottom: 10px; color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 120px; }
+
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+
+    button, .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #0b0f17; }
+    .btn-blue { background: var(--accent-2); color: #fff; }
+    .btn-ok { background: var(--ok); color: #062118; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 10px; font-size: 0.78rem; border-radius: 8px; }
+
+    .contact-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .contact-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .contact-name { font-weight: 700; font-size: 1rem; }
+    .contact-meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; word-break: break-word; }
+    .badge {
+      display: inline-block; font-size: 0.7rem; padding: 2px 7px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2); color: #93c5fd; margin-top: 4px;
+    }
+    .contact-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    video {
+      width: 100%;
+      max-height: 300px;
+      border-radius: 12px;
+      background: #000;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    canvas { display: none; }
+
+    #qr-preview {
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+      background: #fff;
+      border-radius: 12px;
+      margin: 12px auto;
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .id-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .id-code { font-family: monospace; font-size: 1rem; color: var(--accent); font-weight: 700; }
+
+    .call-banner {
+      display: none;
+      position: fixed;
+      inset: auto 12px 78px 12px;
+      z-index: 50;
+      max-width: 696px;
+      margin: 0 auto;
+      background: #10243d;
+      border: 2px solid var(--accent-2);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+    }
+    .call-banner.show { display: block; }
+
+    .nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 30;
+      background: rgba(11, 15, 23, 0.96);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px;
+      gap: 4px;
+    }
+    .nav button {
+      background: transparent;
+      color: var(--muted);
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 4px;
+      font-size: 0.72rem;
+      border-radius: 10px;
+    }
+    .nav button.active { background: var(--card-2); color: var(--accent); }
+    .nav .ico { font-size: 1.15rem; }
+
+    .hint { font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+    #ocr-log { font-size: 0.82rem; color: #fcd34d; margin-top: 6px; min-height: 18px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">★</div>
+    <div>
+      <h1>Star Contactos QR</h1>
+      <small>vCard · OCR · Llamadas Web</small>
+    </div>
+  </div>
+  <div class="status-pill" id="peer-status-pill">
+    <span class="dot" id="peer-dot"></span>
+    <span id="peer-status-text">Offline</span>
+  </div>
+</header>
+
+<main>
+  <!-- TAB 1: CONTACTOS -->
+  <section id="tab-contacts" class="tab-panel active">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px;">
+        <button class="btn-primary" onclick="openAddForm()">＋ Nuevo Contacto</button>
+        <button class="btn-blue" onclick="importFromPhone()">📱 Agenda Móvil</button>
+      </div>
+      <div class="row">
+        <button class="btn-ghost btn-sm" onclick="exportVCF()">⬇ Exportar .VCF</button>
+        <label class="btn btn-ghost btn-sm" style="margin:0;">
+          ⬆ Importar .VCF
+          <input type="file" accept=".vcf,text/vcard" hidden onchange="importVCF(event)" />
+        </label>
+      </div>
+    </div>
+
+    <div class="card" id="contact-form-card" style="display:none;">
+      <h2 id="form-title">Agregar Contacto</h2>
+      <input type="hidden" id="c-id" />
+      <label>Nombre completo *</label>
+      <input type="text" id="c-name" placeholder="Ej. María Pérez" />
+      <label>Teléfono *</label>
+      <input type="tel" id="c-phone" placeholder="Ej. +584145551234" />
+      <label>Correo (opcional)</label>
+      <input type="email" id="c-email" placeholder="correo@ejemplo.com" />
+      <label>Empresa / Nota (opcional)</label>
+      <input type="text" id="c-org" placeholder="Ej. Tienda / Cargo" />
+      <label>ID Llamada Web (PeerJS, opcional)</label>
+      <input type="text" id="c-peer" placeholder="Ej. star-4821" />
+      <div class="row">
+        <button class="btn-ok" onclick="saveContact()">Guardar</button>
+        <button class="btn-ghost" onclick="closeAddForm()">Cancelar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <input type="search" id="search-input" placeholder="Buscar por nombre, teléfono o ID..." oninput="renderContacts()" />
+      <div id="contacts-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ESCANER QR + OCR -->
+  <section id="tab-scan" class="tab-panel">
+    <div class="card">
+      <h2>Escáner QR en Vivo & OCR</h2>
+      <video id="camera-video" playsinline muted></video>
+      <canvas id="camera-canvas"></canvas>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="btn-primary" onclick="startCamera()">📷 Activar Cámara</button>
+        <button class="btn-danger" onclick="stopCamera()">⏹ Detener</button>
+      </div>
+      <div class="row">
+        <button class="btn-blue" onclick="captureAndOCR()">🔍 Leer Texto (OCR)</button>
+        <label class="btn btn-ghost" style="margin:0;">
+          🖼 Subir Foto (QR/OCR)
+          <input type="file" accept="image/*" hidden onchange="handleImageUpload(event)" />
+        </label>
+      </div>
+      <div id="ocr-log"></div>
+    </div>
+
+    <div class="card">
+      <h2>Resultado Detectado</h2>
+      <textarea id="scan-result" rows="4" placeholder="Aquí aparecerá el QR (vCard / texto / ID de llamada) o el texto extraído por OCR..."></textarea>
+      <div class="row">
+        <button class="btn-ok" onclick="parseResultToContact()">＋ Pasar a Contacto</button>
+        <button class="btn-ghost" onclick="callFromScanned()">📞 Llamar ID si existe</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: MI QR / GENERADOR -->
+  <section id="tab-qr" class="tab-panel">
+    <div class="card">
+      <h2>Generar Código QR (vCard 3.0)</h2>
+      <p class="hint" style="margin-bottom:10px;">
+        Selecciona un contacto en la pestaña Contactos (botón <b>QR</b>) o completa tus datos para generar tu tarjeta QR con tu ID de llamada web.
+      </p>
+      <label>Nombre</label>
+      <input type="text" id="qr-name" placeholder="Tu nombre" />
+      <label>Teléfono</label>
+      <input type="tel" id="qr-phone" placeholder="+58414..." />
+      <label>Correo</label>
+      <input type="email" id="qr-email" placeholder="tu@correo.com" />
+      <label>Empresa / Nota</label>
+      <input type="text" id="qr-org" placeholder="Tu negocio" />
+      <label>ID Llamada Web (se incrusta automático)</label>
+      <input type="text" id="qr-peer" readonly />
+      <div class="row">
+        <button class="btn-primary" onclick="generateQRFromInputs()">Generar QR</button>
+        <button class="btn-ghost" onclick="downloadQR()">⬇ Descargar PNG</button>
+      </div>
+      <div id="qr-preview"></div>
+    </div>
+  </section>
+
+<!-- TAB 4: LLAMADAS WEB -->
+  <section id="tab-calls" class="tab-panel">
+    <div class="card">
+      <h2>Tu ID de Llamada Web (PeerJS)</h2>
+      <div class="id-box">
+        <span class="id-code" id="my-peer-id">Conectando...</span>
+        <button class="btn-ghost btn-sm" onclick="copyMyPeerId()">Copiar</button>
+      </div>
+      <p class="hint">
+        Comparte este ID (o tu QR) con otra persona que tenga esta app abierta para hablar gratis por voz (WebRTC) sin servidor propio.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Realizar Llamada Web</h2>
+      <label>ID del destinatario</label>
+      <input type="text" id="dial-peer-id" placeholder="Ej. star-4821" />
+      <div class="row">
+        <button class="btn-ok" onclick="startWebCall()">📞 Llamar por Web</button>
+        <button class="btn-danger" onclick="endWebCall()">✕ Colgar</button>
+      </div>
+      <p class="hint" id="call-state-text" style="margin-top:10px;">Estado: En espera</p>
+      <audio id="remote-audio" autoplay playsinline></audio>
+    </div>
+  </section>
+</main>
+
+<!-- BANNER DE LLAMADA ENTRANTE / ACTIVA -->
+<div class="call-banner" id="call-banner">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div>
+      <strong id="banner-title">Llamada entrante</strong>
+      <div class="hint" id="banner-sub">Conectando...</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn-ok btn-sm" id="btn-answer" onclick="answerIncomingCall()">Contestar</button>
+      <button class="btn-danger btn-sm" onclick="endWebCall()">Colgar</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAVEGACIÓN INFERIOR -->
+<nav class="nav">
+  <button class="active" data-tab="tab-contacts" onclick="switchTab(this)">
+    <span class="ico">👥</span>Contactos
+  </button>
+  <button data-tab="tab-scan" onclick="switchTab(this)">
+    <span class="ico">📷</span>QR / OCR
+  </button>
+  <button data-tab="tab-qr" onclick="switchTab(this)">
+    <span class="ico">🔳</span>Generar QR
+  </button>
+  <button data-tab="tab-calls" onclick="switchTab(this)">
+    <span class="ico">📞</span>Llamar Web
+  </button>
+</nav>
+
+<script>
+  // =======================
+  // ESTADO Y ALMACENAMIENTO
+  // =======================
+  const STORAGE_KEY = 'star_contactos_qr_v1';
+  const PEER_ID_KEY = 'star_my_peer_id';
+
+  let contacts = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let myPeerId = localStorage.getItem(PEER_ID_KEY);
+  if (!myPeerId) {
+    myPeerId = 'star-' + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem(PEER_ID_KEY, myPeerId);
+  }
+
+  let videoStream = null;
+  let scanInterval = null;
+  let peer = null;
+  let currentCall = null;
+  let incomingCall = null;
+  let localStream = null;
+
+  // Inicialización
+  document.getElementById('qr-peer').value = myPeerId;
+  document.getElementById('my-peer-id').textContent = myPeerId;
+  renderContacts();
+  initPeer();
+
+  // =======================
+  // NAVEGACIÓN
+  // =======================
+  function switchTab(btn) {
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const target = btn.getAttribute('data-tab');
+    document.getElementById(target).classList.add('active');
+    if (target !== 'tab-scan') stopCamera();
+  }
+
+  function goToTabId(tabId) {
+    const btn = document.querySelector(`.nav button[data-tab="${tabId}"]`);
+    if (btn) switchTab(btn);
+  }
+
+// =======================
+  // GESTIÓN DE CONTACTOS
+  // =======================
+  function persist() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(contacts));
+  }
+
+  function openAddForm(contact = null) {
+    document.getElementById('contact-form-card').style.display = 'block';
+    document.getElementById('form-title').textContent = contact ? 'Editar Contacto' : 'Agregar Contacto';
+    document.getElementById('c-id').value = contact ? contact.id : '';
+    document.getElementById('c-name').value = contact ? contact.name : '';
+    document.getElementById('c-phone').value = contact ? contact.phone : '';
+    document.getElementById('c-email').value = contact ? (contact.email || '') : '';
+    document.getElementById('c-org').value = contact ? (contact.org || '') : '';
+    document.getElementById('c-peer').value = contact ? (contact.peerId || '') : '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeAddForm() {
+    document.getElementById('contact-form-card').style.display = 'none';
+  }
+
+  function saveContact() {
+    const id = document.getElementById('c-id').value || ('c_' + Date.now());
+    const name = document.getElementById('c-name').value.trim();
+    const phone = document.getElementById('c-phone').value.trim();
+    const email = document.getElementById('c-email').value.trim();
+    const org = document.getElementById('c-org').value.trim();
+    const peerId = document.getElementById('c-peer').value.trim();
+
+    if (!name || !phone) {
+      alert('El nombre y el teléfono son obligatorios.');
+      return;
+    }
+
+    const idx = contacts.findIndex(c => c.id === id);
+    const record = { id, name, phone, email, org, peerId };
+    if (idx >= 0) contacts[idx] = record;
+    else contacts.unshift(record);
+
+    persist();
+    renderContacts();
+    closeAddForm();
+  }
+
+  function deleteContact(id) {
+    if (!confirm('¿Eliminar este contacto?')) return;
+    contacts = contacts.filter(c => c.id !== id);
+    persist();
+    renderContacts();
+  }
+
+  function editContact(id) {
+    const c = contacts.find(x => x.id === id);
+    if (c) openAddForm(c);
+  }
+
+  function cleanTel(phone) {
+    return (phone || '').replace(/[^\d+]/g, '');
+  }
+
+  function renderContacts() {
+    const q = (document.getElementById('search-input').value || '').toLowerCase();
+    const list = document.getElementById('contacts-list');
+    const filtered = contacts.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      (c.phone || '').toLowerCase().includes(q) ||
+      (c.org || '').toLowerCase().includes(q) ||
+      (c.peerId || '').toLowerCase().includes(q)
+    );
+
+    if (!filtered.length) {
+      list.innerHTML = `<p class="hint" style="text-align:center;padding:18px 0;">No hay contactos aún. Agrega uno o escanea un QR.</p>`;
+      return;
+    }
+
+    list.innerHTML = filtered.map(c => {
+      const tel = cleanTel(c.phone);
+      const wa = tel.replace(/^\+/, '');
+      return `
+        <div class="contact-item">
+          <div class="contact-head">
+            <div>
+              <div class="contact-name">${escapeHtml(c.name)}</div>
+              <div class="contact-meta">${escapeHtml(c.phone)}${c.org ? ' · ' + escapeHtml(c.org) : ''}</div>
+              ${c.email ? `<div class="contact-meta">${escapeHtml(c.email)}</div>` : ''}
+              ${c.peerId ? `<span class="badge">Web ID: ${escapeHtml(c.peerId)}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button class="btn-ghost btn-sm" onclick="editContact('${c.id}')" title="Editar">✎</button>
+              <button class="btn-ghost btn-sm" onclick="deleteContact('${c.id}')" title="Eliminar">🗑</button>
+            </div>
+          </div>
+          <div class="contact-actions">
+            <a class="btn btn-ok btn-sm" href="tel:${tel}">📞 Tel</a>
+            <a class="btn btn-blue btn-sm" href="https://wa.me/${wa}" target="_blank" rel="noopener">💬 WA</a>
+            <button class="btn-primary btn-sm" onclick="showContactQR('${c.id}')">🔳 QR</button>
+            ${c.peerId ? `<button class="btn-blue btn-sm" onclick="callPeerById('${escapeHtml(c.peerId)}')">🎙 Web</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[s]));
+  }
+
+  // Contact Picker API (Android Chrome)
+  async function importFromPhone() {
+    if (!('contacts' in navigator && 'ContactsManager' in window)) {
+      alert('Tu navegador no soporta el selector directo de agenda. Usa "Importar .VCF" o agrégalo manualmente.');
+      return;
+    }
+    try {
+      const picked = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: true });
+      picked.forEach(p => {
+        const name = (p.name && p.name[0]) || 'Sin nombre';
+        const phone = (p.tel && p.tel[0]) || '';
+        const email = (p.email && p.email[0]) || '';
+        if (phone) {
+          contacts.unshift({ id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name, phone, email, org: '', peerId: '' });
+        }
+      });
+      persist();
+      renderContacts();
+    } catch (err) {
+      alert('No se pudieron importar contactos: ' + err.message);
+    }
+  }
+
+  // Exportar / Importar VCF
+  function contactToVCard(c) {
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `FN:${c.name}`,
+      `TEL;TYPE=CELL:${c.phone}`
+    ];
+    if (c.email) lines.push(`EMAIL:${c.email}`);
+    if (c.org) lines.push(`ORG:${c.org}`);
+    if (c.peerId) lines.push(`NOTE:PEERID:${c.peerId}`);
+    lines.push('END:VCARD');
+    return lines.join('\r\n');
+  }
+
+  function exportVCF() {
+    if (!contacts.length) return alert('No hay contactos para exportar.');
+    const content = contacts.map(contactToVCard).join('\r\n');
+    const blob = new Blob([content], { type: 'text/vcard;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'star-contactos.vcf';
+    a.click();
+  }
+
+  function importVCF(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = reader.result || '';
+      const blocks = text.split(/END:VCARD/i);
+      let added = 0;
+      blocks.forEach(b => {
+        if (!/BEGIN:VCARD/i.test(b)) return;
+        const parsed = parseVCardText(b);
+        if (parsed.name || parsed.phone) {
+          contacts.unshift({
+            id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
+            name: parsed.name || 'Sin nombre',
+            phone: parsed.phone || '',
+            email: parsed.email || '',
+            org: parsed.org || '',
+            peerId: parsed.peerId || ''
+          });
+          added++;
+        }
+      });
+      persist();
+      renderContacts();
+      alert(`Se importaron ${added} contacto(s).`);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+// =======================
+  // GENERADOR DE QR
+  // =======================
+  function showContactQR(id) {
+    const c = contacts.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('qr-name').value = c.name;
+    document.getElementById('qr-phone').value = c.phone;
+    document.getElementById('qr-email').value = c.email || '';
+    document.getElementById('qr-org').value = c.org || '';
+    document.getElementById('qr-peer').value = c.peerId || myPeerId;
+    goToTabId('tab-qr');
+    generateQRFromInputs();
+  }
+
+  function generateQRFromInputs() {
+    const name = document.getElementById('qr-name').value.trim();
+    const phone = document.getElementById('qr-phone').value.trim();
+    const email = document.getElementById('qr-email').value.trim();
+    const org = document.getElementById('qr-org').value.trim();
+    const peerId = document.getElementById('qr-peer').value.trim();
+
+    if (!name && !phone && !peerId) {
+      alert('Ingresa al menos un nombre, teléfono o ID web.');
+      return;
+    }
+
+    const vcard = contactToVCard({ name, phone, email, org, peerId });
+    const box = document.getElementById('qr-preview');
+    box.innerHTML = '';
+    new QRCode(box, {
+      text: vcard,
+      width: 240,
+      height: 240,
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  }
+
+  function downloadQR() {
+    const canvas = document.querySelector('#qr-preview canvas');
+    const img = document.querySelector('#qr-preview img');
+    const url = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+    if (!url) return alert('Primero genera un código QR.');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'contacto-qr.png';
+    a.click();
+  }
+
+  // =======================
+  // ESCÁNER QR + OCR
+  // =======================
+  async function startCamera() {
+    const log = document.getElementById('ocr-log');
+    try {
+      stopCamera();
+      videoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      const video = document.getElementById('camera-video');
+      video.srcObject = videoStream;
+      await video.play();
+      log.textContent = 'Cámara activa. Apunta a un código QR...';
+      scanInterval = setInterval(scanVideoFrameForQR, 280);
+    } catch (err) {
+      log.textContent = 'Error de cámara (verifica permiso y HTTPS): ' + err.message;
+    }
+  }
+
+  function stopCamera() {
+    if (scanInterval) { clearInterval(scanInterval); scanInterval = null; }
+    if (videoStream) {
+      videoStream.getTracks().forEach(t => t.stop());
+      videoStream = null;
+    }
+  }
+
+  function scanVideoFrameForQR() {
+    const video = document.getElementById('camera-video');
+    if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+    const canvas = document.getElementById('camera-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imgData.data, imgData.width, imgData.height);
+    if (code && code.data) {
+      document.getElementById('scan-result').value = code.data;
+      document.getElementById('ocr-log').textContent = '✅ ¡Código QR detectado!';
+      if (navigator.vibrate) navigator.vibrate(120);
+      stopCamera();
+    }
+  }
+
+async function captureAndOCR() {
+    const video = document.getElementById('camera-video');
+    const log = document.getElementById('ocr-log');
+    if (!videoStream || video.readyState !== video.HAVE_ENOUGH_DATA) {
+      log.textContent = 'Activa la cámara primero o sube una foto.';
+      return;
+    }
+    const canvas = document.getElementById('camera-canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    await runOCR(canvas);
+  }
+
+  function handleImageUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = async () => {
+      const canvas = document.getElementById('camera-canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const qr = jsQR(data.data, data.width, data.height);
+      if (qr && qr.data) {
+        document.getElementById('scan-result').value = qr.data;
+        document.getElementById('ocr-log').textContent = '✅ QR leído desde la imagen.';
+      } else {
+        await runOCR(canvas);
+      }
+    };
+    img.src = URL.createObjectURL(file);
+    e.target.value = '';
+  }
+
+  async function runOCR(source) {
+    const log = document.getElementById('ocr-log');
+    log.textContent = '⏳ Analizando texto con OCR (Tesseract)...';
+    try {
+      const { data: { text } } = await Tesseract.recognize(source, 'spa+eng');
+      document.getElementById('scan-result').value = text.trim();
+      log.textContent = '✅ Texto OCR extraído.';
+    } catch (err) {
+      log.textContent = 'Error OCR: ' + err.message;
+    }
+  }
+
+  function parseVCardText(raw) {
+    const get = (re) => {
+      const m = raw.match(re);
+      return m ? m[1].trim() : '';
+    };
+    const name = get(/(?:^|\n)FN:([^\r\n]+)/i) || get(/(?:^|\n)N:([^\r\n;]+)/i);
+    const phone = get(/(?:^|\n)TEL[^:]*:([^\r\n]+)/i);
+    const email = get(/(?:^|\n)EMAIL[^:]*:([^\r\n]+)/i);
+    const org = get(/(?:^|\n)ORG[^:]*:([^\r\n]+)/i);
+    const peerId = get(/PEERID:([a-zA-Z0-9_-]+)/i);
+    return { name, phone, email, org, peerId };
+  }
+
+  function parseResultToContact() {
+    const raw = document.getElementById('scan-result').value.trim();
+    if (!raw) return alert('No hay texto o QR para procesar.');
+
+    let parsed = { name: '', phone: '', email: '', org: '', peerId: '' };
+    if (/BEGIN:VCARD/i.test(raw)) {
+      parsed = parseVCardText(raw);
+    } else {
+      const phoneMatch = raw.match(/(\+?\d[\d\s\-()]{6,}\d)/);
+      const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      const peerMatch = raw.match(/\b(star-\d{3,6})\b/i);
+      const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      parsed.name = lines[0] || '';
+      parsed.phone = phoneMatch ? phoneMatch[1].replace(/[^\d+]/g, '') : '';
+      parsed.email = emailMatch ? emailMatch[0] : '';
+      parsed.peerId = peerMatch ? peerMatch[1] : '';
+    }
+
+    goToTabId('tab-contacts');
+    openAddForm({ id: '', ...parsed });
+  }
+
+  function callFromScanned() {
+    const raw = document.getElementById('scan-result').value.trim();
+    const m = raw.match(/PEERID:([a-zA-Z0-9_-]+)/i) || raw.match(/\b(star-\d{3,6})\b/i);
+    if (!m) return alert('No se encontró un ID de llamada web en el resultado.');
+    callPeerById(m[1]);
+  }
+
+  // =======================
+  // LLAMADAS WEB (WebRTC + PeerJS)
+  // =======================
+  function initPeer() {
+    const dot = document.getElementById('peer-dot');
+    const txt = document.getElementById('peer-status-text');
+    try {
+      peer = new Peer(myPeerId);
+      peer.on('open', (id) => {
+        myPeerId = id;
+        document.getElementById('my-peer-id').textContent = id;
+        document.getElementById('qr-peer').value = id;
+        dot.classList.add('online');
+        txt.textContent = 'En línea';
+      });
+
+      peer.on('call', (call) => {
+        incomingCall = call;
+        showCallBanner('Llamada web entrante', `De: ${call.peer}`, true);
+        setCallState(`Llamada entrante de ${call.peer}...`);
+      });
+
+      peer.on('disconnected', () => {
+        dot.classList.remove('online');
+        txt.textContent = 'Reconectando';
+      });
+
+      peer.on('error', (err) => {
+        dot.classList.remove('online');
+        txt.textContent = 'Offline';
+        setCallState('Error WebRTC: ' + err.type);
+      });
+    } catch (e) {
+      txt.textContent = 'Sin PeerJS';
+    }
+  }
+
+  function copyMyPeerId() {
+    navigator.clipboard.writeText(myPeerId).then(() => alert('ID copiado: ' + myPeerId));
+  }
+
+  function setCallState(msg) {
+    document.getElementById('call-state-text').textContent = 'Estado: ' + msg;
+  }
+
+  function showCallBanner(title, sub, showAnswerBtn) {
+    document.getElementById('banner-title').textContent = title;
+    document.getElementById('banner-sub').textContent = sub;
+    document.getElementById('btn-answer').style.display = showAnswerBtn ? 'inline-flex' : 'none';
+    document.getElementById('call-banner').classList.add('show');
+  }
+
+function hideCallBanner() {
+    document.getElementById('call-banner').classList.remove('show');
+  }
+
+  function callPeerById(id) {
+    document.getElementById('dial-peer-id').value = id;
+    goToTabId('tab-calls');
+    startWebCall();
+  }
+
+  async function startWebCall() {
+    const targetId = document.getElementById('dial-peer-id').value.trim();
+    if (!targetId) return alert('Escribe un ID de destinatario.');
+    if (!peer || peer.disconnected) return alert('No estás conectado a la red de llamadas.');
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      currentCall = peer.call(targetId, localStream);
+      showCallBanner('Llamando...', `Destino: ${targetId}`, false);
+      setCallState(`Llamando a ${targetId}...`);
+
+      currentCall.on('stream', (remoteStream) => {
+        document.getElementById('remote-audio').srcObject = remoteStream;
+        showCallBanner('En llamada', `Conectado con ${targetId}`, false);
+        setCallState(`En llamada con ${targetId}`);
+      });
+      currentCall.on('close', endWebCall);
+      currentCall.on('error', () => endWebCall());
+    } catch (err) {
+      alert('No se pudo acceder al micrófono (requiere HTTPS): ' + err.message);
+    }
+  }
+
+  async function answerIncomingCall() {
+    if (!incomingCall) return;
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      incomingCall.answer(localStream);
+      currentCall = incomingCall;
+      incomingCall = null;
+      showCallBanner('En llamada', `Conectado con ${currentCall.peer}`, false);
+      setCallState(`En llamada con ${currentCall.peer}`);
+
+      currentCall.on('stream', (remoteStream) => {
+        document.getElementById('remote-audio').srcObject = remoteStream;
+      });
+      currentCall.on('close', endWebCall);
+    } catch (err) {
+      alert('Error al contestar (verifica micrófono/HTTPS): ' + err.message);
+      endWebCall();
+    }
+  }
+
+  function endWebCall() {
+    if (currentCall) { currentCall.close(); currentCall = null; }
+    if (incomingCall) { incomingCall.close(); incomingCall = null; }
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+    }
+    const audio = document.getElementById('remote-audio');
+    audio.srcObject = null;
+    hideCallBanner();
+    setCallState('En espera');
+  }
+</script>
+</body>
+</html>
