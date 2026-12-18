@@ -869,6 +869,31 @@ const offer = await pc.createOffer();
     }
   }
 
+function runCallDiagnostics() {
+  const audio = document.getElementById('remote-audio');
+  const report = {
+    myPeerId,
+    activeCallPath,
+    callState,
+    pcState: pc ? pc.connectionState : 'no-pc',
+    iceState: pc ? pc.iceConnectionState : 'no-pc',
+    signalingState: pc ? pc.signalingState : 'no-pc',
+    localAudioTracks: localStream ? localStream.getAudioTracks().map(t => ({
+      enabled: t.enabled,
+      muted: t.muted,
+      readyState: t.readyState
+    })) : [],
+    remoteAudioPaused: audio ? audio.paused : true,
+    remoteAudioMuted: audio ? audio.muted : true
+  };
+  console.table(report.localAudioTracks);
+  console.log('DIAG_WEBRTC:', JSON.stringify(report, null, 2));
+  setCallState(
+    `PC:${report.pcState} | ICE:${report.iceState} | Sig:${report.signalingState}`
+  );
+  return report;
+}
+
   function endWebCall(removeRemote = true) {
     if (activeCallPath) {
       const path = activeCallPath;
